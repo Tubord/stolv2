@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'screens/kitchen_screen.dart';
 import 'screens/map_screen.dart';
 import 'screens/dishes_screen.dart';
 
@@ -38,7 +39,7 @@ class _MainScreenState extends State<MainScreen> {
   static const List<Widget> _screens = [
     MapScreen(),
     DishesScreen(),
-    Center(child: Text('Игровая кухня')),
+    KitchenScreen(),
   ];
 
   @override
