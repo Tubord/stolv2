@@ -3,6 +3,9 @@ import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flame/game.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../models/dish.dart';
 
 import '../data/dish_catalog.dart';
 import '../game/restaurant_game.dart';
@@ -26,6 +29,22 @@ class _KitchenScreenState extends State<KitchenScreen> {
   final CookingController _cooking = CookingController();
 
   Timer? _cookingTimer;
+  final SharedPreferencesAsync _prefs = SharedPreferencesAsync();
+  static const _progressKey = 'restaurant_served_orders_v1';
+  final Random _random = Random();
+  List<Dish> _availableDishes = [];
+  int _served = 0;
+  bool _dishBuilt = false;
+  bool _serving = false;
+  int get _coins => _served * 20;
+  int get _xp => _served * 10;
+  int get _level => 1 + _xp ~/ 100;
+  int get _assembledCount => _recipe!.ingredients
+      .where((item) => item.state == IngredientState.assembled)
+      .length;
+  bool get _allAssembled => _recipe!.ingredients.every(
+    (item) => item.state == IngredientState.assembled,
+  );
 
   RestaurantGame? _game;
   Recipe? _recipe;
@@ -64,6 +83,7 @@ class _KitchenScreenState extends State<KitchenScreen> {
     try {
       final collected = await _collectionService.loadCollection();
 
+      final served = await _prefs.getInt(_progressKey) ?? 0;
       if (!mounted) return;
 
       final availableDishes = dishCatalog
@@ -77,20 +97,10 @@ class _KitchenScreenState extends State<KitchenScreen> {
         return;
       }
 
-      final selectedDish =
-          availableDishes[Random().nextInt(availableDishes.length)];
-
-      final recipe = Recipe.fromDish(selectedDish);
-
       setState(() {
-        _recipe = recipe;
-
-        _game = RestaurantGame(
-          dishEmoji: recipe.emoji,
-          onStationTap: _handleStationTap,
-          onOrderAccepted: _acceptOrder,
-        );
-
+        _served = max(0, served);
+        _availableDishes = availableDishes;
+        _newOrder();
         _loading = false;
       });
     } catch (error) {
@@ -100,6 +110,69 @@ class _KitchenScreenState extends State<KitchenScreen> {
         _error = 'Не удалось загрузить кухню: $error';
         _loading = false;
       });
+    }
+  }
+
+  // Called within setState: each order has fresh ingredient objects.
+  void _newOrder() {
+    final dish = _availableDishes[_random.nextInt(_availableDishes.length)];
+    final recipe = Recipe.fromDish(dish);
+    _cooking.dispose();
+    _recipe = recipe;
+    _orderAccepted = false;
+    _dishBuilt = false;
+    _game = RestaurantGame(
+      dishEmoji: recipe.emoji,
+      onStationTap: _handleStationTap,
+      onOrderAccepted: _acceptOrder,
+    );
+  }
+
+  bool _canAssemble(Ingredient ingredient) =>
+      _orderAccepted &&
+      !_dishBuilt &&
+      !_serving &&
+      _recipe!.ingredients.contains(ingredient) &&
+      ingredient.state == IngredientState.ready;
+
+  void _assemble(Ingredient ingredient) {
+    if (!_canAssemble(ingredient)) return;
+    setState(() => ingredient.state = IngredientState.assembled);
+    if (_allAssembled) {
+      _message('Все продукты на тарелке. Нажми на неё, чтобы собрать блюдо.');
+    }
+  }
+
+  void _finishDish() {
+    if (!_orderAccepted || _dishBuilt || !_allAssembled || _serving) return;
+    setState(() => _dishBuilt = true);
+    _message('Блюдо готово! Перетащи его к посетителю.');
+  }
+
+  Future<void> _serveOrder() async {
+    if (!mounted || !_dishBuilt || !_orderAccepted || _serving) return;
+    setState(() => _serving = true);
+    final next = _served + 1;
+    try {
+      await _prefs.setInt(_progressKey, next);
+      if (!mounted) return;
+      final previousLevel = _level;
+      setState(() => _served = next);
+      _message(
+        _level > previousLevel
+            ? 'Заказ выполнен! +20 монет, +10 опыта. Новый уровень!'
+            : 'Заказ выполнен! +20 монет, +10 опыта.',
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 900));
+      if (!mounted) return;
+      setState(() {
+        _newOrder();
+        _serving = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _serving = false);
+      _message('Не удалось сохранить награду. Попробуй выдать заказ ещё раз.');
     }
   }
 
@@ -155,12 +228,16 @@ class _KitchenScreenState extends State<KitchenScreen> {
   }
 
   void _message(String message) {
+    if (!mounted) return;
     ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(content: Text(message), duration: const Duration(seconds: 2)),
+      );
   }
 
   Future<void> _handleStationTap(String station) async {
-    if (!mounted || _stationOpen) return;
+    if (!mounted || _stationOpen || _serving) return;
 
     if (!_orderAccepted) {
       _message('Сначала прими заказ посетителя');
@@ -177,11 +254,11 @@ class _KitchenScreenState extends State<KitchenScreen> {
     }
 
     if (station == 'serving') {
-      _message(
-        recipe.allIngredientsReady
-            ? 'Все ингредиенты готовы! Сборка появится на следующем этапе.'
-            : 'Сначала приготовь все ингредиенты.',
-      );
+      if (_dishBuilt) {
+        await _serveOrder();
+      } else {
+        _message('Перетащи готовые продукты на тарелку и собери блюдо.');
+      }
       return;
     }
 
@@ -317,7 +394,9 @@ class _KitchenScreenState extends State<KitchenScreen> {
                         style: TextStyle(
                           fontSize: 10,
                           color: _stateColor(ingredient),
-                          fontWeight: ingredient.state == IngredientState.ready
+                          fontWeight:
+                              (ingredient.state == IngredientState.ready ||
+                                  ingredient.state == IngredientState.assembled)
                               ? FontWeight.bold
                               : FontWeight.normal,
                         ),
@@ -362,8 +441,10 @@ class _KitchenScreenState extends State<KitchenScreen> {
         final draggable =
             _orderAccepted &&
             ingredient != null &&
-            state == IngredientState.prepared &&
-            ingredient.requiresCooking;
+            (ready ||
+                (state == IngredientState.prepared &&
+                    ingredient.requiresCooking)) &&
+            !_serving;
         final tile = Container(
           alignment: Alignment.center,
           decoration: BoxDecoration(
@@ -425,6 +506,178 @@ class _KitchenScreenState extends State<KitchenScreen> {
           ),
         );
       }),
+    );
+  }
+
+  Widget _buildAssembly(double scale) {
+    final recipe = _recipe!;
+    return Positioned(
+      left: 147 * scale,
+      top: 316 * scale,
+      width: 70 * scale,
+      height: 52 * scale,
+      child: DragTarget<Ingredient>(
+        onWillAcceptWithDetails: (details) => _canAssemble(details.data),
+        onAcceptWithDetails: (details) => _assemble(details.data),
+        builder: (context, candidates, rejected) {
+          final plate = GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: _serving
+                ? null
+                : () {
+                    if (_dishBuilt) {
+                      _message('Перетащи блюдо к посетителю.');
+                    } else if (_allAssembled) {
+                      _finishDish();
+                    } else {
+                      _message('Перетащи зелёные ингредиенты на тарелку.');
+                    }
+                  },
+            child: Container(
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: surface,
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: candidates.isNotEmpty || _allAssembled
+                      ? success
+                      : const Color(0xFFD7C8B2),
+                  width: 2 * scale,
+                ),
+              ),
+              child: _dishBuilt
+                  ? Text(recipe.emoji, style: TextStyle(fontSize: 30 * scale))
+                  : Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          _allAssembled ? 'Собрать' : 'Тарелка',
+                          style: TextStyle(
+                            fontSize: 10 * scale,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        Text(
+                          '$_assembledCount/${recipe.ingredients.length}',
+                          style: TextStyle(
+                            fontSize: 10 * scale,
+                            color: success,
+                          ),
+                        ),
+                      ],
+                    ),
+            ),
+          );
+          if (!_dishBuilt || _serving) return plate;
+          return Draggable<Recipe>(
+            data: recipe,
+            maxSimultaneousDrags: 1,
+            dragAnchorStrategy: pointerDragAnchorStrategy,
+            feedback: Material(
+              color: Colors.transparent,
+              child: Transform.translate(
+                offset: Offset(-24 * scale, -24 * scale),
+                child: Text(
+                  recipe.emoji,
+                  style: TextStyle(fontSize: 48 * scale),
+                ),
+              ),
+            ),
+            childWhenDragging: Opacity(opacity: 0.3, child: plate),
+            child: plate,
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildServingTarget(double scale) {
+    return Positioned(
+      left: 245 * scale,
+      top: 75 * scale,
+      width: 90 * scale,
+      height: 85 * scale,
+      child: DragTarget<Recipe>(
+        onWillAcceptWithDetails: (details) =>
+            !_serving && _dishBuilt && identical(details.data, _recipe),
+        onAcceptWithDetails: (_) {
+          _serveOrder();
+        },
+        builder: (context, candidates, rejected) => GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: _serving
+              ? null
+              : () {
+                  _serveOrder();
+                },
+          child: Container(
+            decoration: BoxDecoration(
+              color: candidates.isNotEmpty
+                  ? const Color(0x553E7950)
+                  : Colors.transparent,
+              borderRadius: BorderRadius.circular(10 * scale),
+              border: Border.all(color: success, width: 2 * scale),
+            ),
+            alignment: Alignment.bottomCenter,
+            child: Container(
+              color: surface,
+              padding: EdgeInsets.all(2 * scale),
+              child: Text(
+                _serving ? 'Спасибо!' : 'Выдать',
+                style: TextStyle(
+                  fontSize: 11 * scale,
+                  color: success,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildProgress(double scale) {
+    return Positioned(
+      left: 10 * scale,
+      right: 10 * scale,
+      top: 410 * scale,
+      height: 42 * scale,
+      child: Container(
+        padding: EdgeInsets.symmetric(
+          horizontal: 8 * scale,
+          vertical: 4 * scale,
+        ),
+        decoration: BoxDecoration(
+          color: surface,
+          borderRadius: BorderRadius.circular(8 * scale),
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text('Монеты: $_coins', style: TextStyle(fontSize: 11 * scale)),
+                Text(
+                  'Заказы: $_served',
+                  style: TextStyle(fontSize: 11 * scale),
+                ),
+                Text(
+                  'Ур. $_level · ${_xp % 100}/100 XP',
+                  style: TextStyle(fontSize: 11 * scale),
+                ),
+              ],
+            ),
+            SizedBox(height: 4 * scale),
+            LinearProgressIndicator(
+              value: (_xp % 100) / 100,
+              color: success,
+              minHeight: 4 * scale,
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -493,7 +746,9 @@ class _KitchenScreenState extends State<KitchenScreen> {
             return ClipRect(
               child: Stack(
                 children: [
-                  Positioned.fill(child: GameWidget(game: _game!)),
+                  Positioned.fill(
+                    child: GameWidget(key: ObjectKey(_game), game: _game!),
+                  ),
                   Positioned(
                     top: 5 * scale,
                     left: 5 * scale,
@@ -501,6 +756,9 @@ class _KitchenScreenState extends State<KitchenScreen> {
                     child: _buildOrderPanel(),
                   ),
                   for (int i = 0; i < 4; i++) _buildBurner(i, scale),
+                  if (_orderAccepted) _buildAssembly(scale),
+                  if (_dishBuilt) _buildServingTarget(scale),
+                  _buildProgress(scale),
                   Positioned(
                     left: 15.5 * scale,
                     right: 19.5 * scale,
