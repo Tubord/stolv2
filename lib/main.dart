@@ -1,5 +1,6 @@
-import 'screens/map_screen.dart';
+
 import 'package:material_ui/material_ui.dart';
+import 'screens/map_screen.dart';
 
 void main() {
   runApp(const StolApp());
@@ -11,7 +12,7 @@ class StolApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Стол',
+      title: 'Покушай и покорми',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,
@@ -36,9 +37,9 @@ class _MainScreenState extends State<MainScreen> {
   int _selectedIndex = 0;
 
   static const List<Widget> _screens = [
-  MapScreen(),
-  Center(child: Text('Коллекция блюд')),
-  Center(child: Text('Игровая кухня')),
+    MapScreen(),
+    Center(child: Text('Коллекция блюд')),
+    Center(child: Text('Игровая кухня')),
   ];
 
   @override
@@ -46,7 +47,7 @@ class _MainScreenState extends State<MainScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text(
-          'Стол.',
+          'Покушай и покорми',
           style: TextStyle(
             fontWeight: FontWeight.bold,
           ),
