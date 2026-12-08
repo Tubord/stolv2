@@ -1,4 +1,3 @@
-
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
@@ -89,10 +88,7 @@ class _MapScreenState extends State<MapScreen> {
 
       if (!mounted) return;
 
-      final location = LatLng(
-        position.latitude,
-        position.longitude,
-      );
+      final location = LatLng(position.latitude, position.longitude);
 
       setState(() {
         _userLocation = location;
@@ -122,8 +118,7 @@ class _MapScreenState extends State<MapScreen> {
     });
 
     try {
-      final restaurants =
-          await _restaurantService.getNearbyRestaurants(
+      final restaurants = await _restaurantService.getNearbyRestaurants(
         location,
         radius: 1000,
       );
@@ -182,9 +177,7 @@ class _MapScreenState extends State<MapScreen> {
                 ],
                 if (restaurant.cuisine.isNotEmpty) ...[
                   const SizedBox(height: 12),
-                  Text(
-                    'Кухня: ${restaurant.cuisine.replaceAll(';', ', ')}',
-                  ),
+                  Text('Кухня: ${restaurant.cuisine.replaceAll(';', ', ')}'),
                 ],
                 const SizedBox(height: 24),
                 SizedBox(
@@ -216,8 +209,7 @@ class _MapScreenState extends State<MapScreen> {
           ),
           children: [
             TileLayer(
-              urlTemplate:
-                  'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+              urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
               userAgentPackageName: 'com.pokushai.stol',
             ),
             MarkerLayer(
@@ -233,10 +225,7 @@ class _MapScreenState extends State<MapScreen> {
                         decoration: BoxDecoration(
                           color: accentColor,
                           shape: BoxShape.circle,
-                          border: Border.all(
-                            color: Colors.white,
-                            width: 2,
-                          ),
+                          border: Border.all(color: Colors.white, width: 2),
                         ),
                         child: Icon(
                           restaurant.type == 'cafe'
@@ -258,10 +247,7 @@ class _MapScreenState extends State<MapScreen> {
                       decoration: BoxDecoration(
                         color: Colors.blue,
                         shape: BoxShape.circle,
-                        border: Border.all(
-                          color: Colors.white,
-                          width: 4,
-                        ),
+                        border: Border.all(color: Colors.white, width: 4),
                       ),
                     ),
                   ),
@@ -283,27 +269,21 @@ class _MapScreenState extends State<MapScreen> {
                     const SizedBox(
                       width: 22,
                       height: 22,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                      ),
+                      child: CircularProgressIndicator(strokeWidth: 2),
                     )
                   else
-                    const Icon(
-                      Icons.restaurant,
-                      color: accentColor,
-                    ),
+                    const Icon(Icons.restaurant, color: accentColor),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
                       _status,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w600,
-                      ),
+                      style: const TextStyle(fontWeight: FontWeight.w600),
                     ),
                   ),
                   IconButton(
                     tooltip: 'Обновить рестораны',
-                    onPressed: _userLocation == null ||
+                    onPressed:
+                        _userLocation == null ||
                             _isLoadingRestaurants ||
                             _isLoading
                         ? null

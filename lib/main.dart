@@ -1,6 +1,7 @@
-
 import 'package:material_ui/material_ui.dart';
+
 import 'screens/map_screen.dart';
+import 'screens/dishes_screen.dart';
 
 void main() {
   runApp(const StolApp());
@@ -16,9 +17,7 @@ class StolApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFFC4492A),
-        ),
+        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFFC4492A)),
         scaffoldBackgroundColor: const Color(0xFFF3EADF),
       ),
       home: const MainScreen(),
@@ -38,7 +37,7 @@ class _MainScreenState extends State<MainScreen> {
 
   static const List<Widget> _screens = [
     MapScreen(),
-    Center(child: Text('Коллекция блюд')),
+    DishesScreen(),
     Center(child: Text('Игровая кухня')),
   ];
 
@@ -48,15 +47,11 @@ class _MainScreenState extends State<MainScreen> {
       appBar: AppBar(
         title: const Text(
           'Покушай и покорми',
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
-          ),
+          style: TextStyle(fontWeight: FontWeight.bold),
         ),
         backgroundColor: const Color(0xFFF3EADF),
       ),
-      body: SafeArea(
-        child: _screens[_selectedIndex],
-      ),
+      body: SafeArea(child: _screens[_selectedIndex]),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedIndex,
         backgroundColor: const Color(0xFFFFFAF3),
